@@ -57,10 +57,7 @@ def extract_transactions(text):
     response = client.chat.completions.create(
         model="openai/gpt-oss-20b",
         messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "user", "content": prompt}
         ],
         temperature=0
     )
@@ -68,3 +65,57 @@ def extract_transactions(text):
     result = response.choices[0].message.content
 
     return json.loads(result)
+
+
+def ask_finance_question(
+    question,
+    transactions,
+    monthly_budget,
+    currency_code="PKR"
+):
+    """
+    Answer finance questions using transaction data
+    and the selected currency.
+    """
+
+    if not client:
+        raise ValueError("Groq API key is missing. Check your .env file.")
+
+    financial_context = json.dumps(transactions, indent=4)
+
+    prompt = f"""
+    You are a helpful Personal Finance Assistant.
+
+    The user's selected currency is {currency_code}.
+
+    Monthly Budget: {monthly_budget} {currency_code}
+
+    Transactions:
+    {financial_context}
+
+    User Question:
+    {question}
+
+    Instructions:
+    - Answer using the provided transaction data.
+    - Treat all transaction amounts as {currency_code}.
+    - Display all monetary amounts using {currency_code}.
+    - Never use a dollar sign unless the selected currency is USD.
+    - Give clear and simple explanations.
+    - Use calculations when necessary.
+    - Show percentages in ordinary text, such as 25%.
+    - Do not use LaTeX, mathematical markup, or raw formulas.
+    - Do not invent financial information.
+    - If information is unavailable, say so.
+    - Provide general budgeting suggestions only.
+    """
+
+    response = client.chat.completions.create(
+        model="openai/gpt-oss-20b",
+        messages=[
+            {"role": "user", "content": prompt}
+        ],
+        temperature=0
+    )
+
+    return response.choices[0].message.content
