@@ -4,6 +4,7 @@ import pandas as pd
 import json
 
 from ai_extractor import extract_transactions, ask_finance_question
+
 from finance_tools import (
     calculate_total,
     category_summary,
@@ -15,20 +16,24 @@ from finance_tools import (
 )
 
 
-# Page configuration
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
+
 st.set_page_config(
     page_title="Personal Finance Assistant",
     page_icon="💰",
     layout="wide"
 )
 
-
-# Application title
 st.title("💰 Personal Finance Assistant")
 st.write("Your AI-powered personal finance companion.")
 
 
-# Sidebar and currency settings
+# --------------------------------------------------
+# SIDEBAR AND CURRENCY SETTINGS
+# --------------------------------------------------
+
 st.sidebar.header("Financial Settings")
 
 currency_options = {
@@ -48,8 +53,6 @@ selected_currency = st.sidebar.selectbox(
 currency_symbol = currency_options[selected_currency]["symbol"]
 currency_code = currency_options[selected_currency]["code"]
 
-
-# Monthly budget
 monthly_budget = st.sidebar.number_input(
     f"Enter your monthly budget ({currency_code})",
     min_value=1.0,
@@ -57,8 +60,6 @@ monthly_budget = st.sidebar.number_input(
     step=1000.0
 )
 
-
-# Yearly budget
 yearly_budget = st.sidebar.number_input(
     f"Enter your yearly budget ({currency_code})",
     min_value=1.0,
@@ -67,7 +68,10 @@ yearly_budget = st.sidebar.number_input(
 )
 
 
-# Add expenses
+# --------------------------------------------------
+# ADD EXPENSES
+# --------------------------------------------------
+
 st.header("Add Your Expenses")
 
 input_method = st.radio(
@@ -77,7 +81,10 @@ input_method = st.radio(
 )
 
 
-# Manual expense entry
+# --------------------------------------------------
+# MANUAL EXPENSE ENTRY
+# --------------------------------------------------
+
 if input_method == "Enter Manually":
 
     st.subheader("Manual Expense Entry")
@@ -100,8 +107,14 @@ if input_method == "Enter Manually":
         category = st.selectbox(
             "Expense Category",
             [
-                "Food", "Transport", "Shopping", "Bills",
-                "Healthcare", "Education", "Entertainment", "Other"
+                "Food",
+                "Transport",
+                "Shopping",
+                "Bills",
+                "Healthcare",
+                "Education",
+                "Entertainment",
+                "Other"
             ]
         )
 
@@ -121,7 +134,9 @@ if input_method == "Enter Manually":
                 if "transactions" not in st.session_state:
                     st.session_state["transactions"] = []
 
-                st.session_state["transactions"].append(new_transaction)
+                st.session_state["transactions"].append(
+                    new_transaction
+                )
 
                 st.success("Expense added successfully!")
 
@@ -129,7 +144,10 @@ if input_method == "Enter Manually":
                 st.warning("Please enter an expense description.")
 
 
-# CSV upload
+# --------------------------------------------------
+# CSV UPLOAD
+# --------------------------------------------------
+
 elif input_method == "Upload CSV File":
 
     uploaded_file = st.file_uploader(
@@ -143,15 +161,26 @@ elif input_method == "Upload CSV File":
 
             df = pd.read_csv(uploaded_file)
 
+            # Normalize column names
+            df.columns = [
+                str(column).strip().lower()
+                for column in df.columns
+            ]
+
             st.subheader("Uploaded Data")
             st.dataframe(df)
 
             if st.button("Import Transactions"):
 
-                required_columns = ["date", "description", "amount"]
+                required_columns = [
+                    "date",
+                    "description",
+                    "amount"
+                ]
 
                 missing_columns = [
-                    column for column in required_columns
+                    column
+                    for column in required_columns
                     if column not in df.columns
                 ]
 
@@ -164,11 +193,13 @@ elif input_method == "Upload CSV File":
                 else:
 
                     df["amount"] = pd.to_numeric(
-                        df["amount"], errors="coerce"
+                        df["amount"],
+                        errors="coerce"
                     )
 
                     df["date"] = pd.to_datetime(
-                        df["date"], errors="coerce"
+                        df["date"],
+                        errors="coerce"
                     )
 
                     df = df.dropna(
@@ -179,21 +210,25 @@ elif input_method == "Upload CSV File":
 
                     for _, row in df.iterrows():
 
-                        description = str(row["description"]).strip()
+                        description = str(
+                            row["description"]
+                        ).strip()
 
                         if not description:
                             continue
 
-                        # Automatically suggest a category
+                        # Automatically suggest category
                         category = suggest_category(description)
 
-                        # Use the CSV category if one is provided
+                        # Use CSV category if provided
                         if (
                             "category" in df.columns
                             and pd.notna(row.get("category"))
                             and str(row["category"]).strip()
                         ):
-                            category = str(row["category"]).strip()
+                            category = str(
+                                row["category"]
+                            ).strip()
 
                         transaction = {
                             "date": row["date"].strftime("%Y-%m-%d"),
@@ -206,29 +241,76 @@ elif input_method == "Upload CSV File":
 
                     if transactions:
 
+                        # Detect monthly or yearly CSV
+                        unique_months = {
+                            transaction["date"][:7]
+                            for transaction in transactions
+                        }
+
+                        if len(unique_months) == 1:
+                            analysis_type = "Monthly"
+                        else:
+                            analysis_type = "Yearly"
+
+                        # Replace previous transactions
                         st.session_state["transactions"] = transactions
 
                         st.success(
                             f"{len(transactions)} transactions imported successfully!"
                         )
 
+                        st.info(
+                            f"Detected file type: {analysis_type} CSV"
+                        )
+
                     else:
-                        st.warning("No valid transactions found in the CSV.")
+
+                        st.warning(
+                            "No valid transactions found in the CSV."
+                        )
 
         except Exception as error:
-            st.error(f"Error processing file: {error}")
+
+            st.error(
+                f"Error processing file: {error}"
+            )
 
 
-# Financial dashboard
-if "transactions" in st.session_state:
+# --------------------------------------------------
+# FINANCIAL DASHBOARD
+# --------------------------------------------------
+
+if (
+    "transactions" in st.session_state
+    and st.session_state["transactions"]
+):
 
     transactions = st.session_state["transactions"]
 
-    if transactions:
+    # Detect analysis type from actual transaction dates
+    available_months = sorted(
+        monthly_trends(transactions).keys()
+    )
 
-        st.header("Financial Dashboard")
+    if len(available_months) == 1:
+        analysis_type = "Monthly"
+    else:
+        analysis_type = "Yearly"
 
-        # Yearly Financial Analysis
+    st.header("Financial Dashboard")
+
+    st.info(
+        f"Current analysis: {analysis_type}"
+    )
+
+
+    # --------------------------------------------------
+    # YEARLY FINANCIAL ANALYSIS
+    # Only displayed for multi-month data
+    # --------------------------------------------------
+
+    if analysis_type == "Yearly":
+
         st.subheader("Yearly Financial Analysis")
 
         yearly = yearly_analysis(
@@ -275,113 +357,153 @@ if "transactions" in st.session_state:
                 columns=["Month", "Expenses"]
             )
 
-            st.bar_chart(yearly_df.set_index("Month"))
+            st.bar_chart(
+                yearly_df.set_index("Month")
+            )
 
         else:
+
             st.info("No yearly spending data available.")
 
 
-        # Monthly Financial Analysis
-        st.subheader("Monthly Financial Analysis")
+    # --------------------------------------------------
+    # MONTHLY FINANCIAL ANALYSIS
+    # --------------------------------------------------
 
-        available_months = list(monthly_trends(transactions).keys())
+    st.subheader("Monthly Financial Analysis")
 
-        if available_months:
+    if available_months:
 
-            selected_month = st.selectbox(
-                "Select Month",
-                available_months
+        selected_month = st.selectbox(
+            "Select Month",
+            available_months
+        )
+
+        monthly_transactions = [
+            transaction
+            for transaction in transactions
+            if str(transaction.get("date", ""))[:7] == selected_month
+        ]
+
+        total = calculate_total(
+            monthly_transactions
+        )
+
+        budget = budget_analysis(
+            monthly_transactions,
+            monthly_budget
+        )
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Total Expenses",
+            f"{currency_symbol} {total:,.2f}"
+        )
+
+        col2.metric(
+            "Remaining Budget",
+            f"{currency_symbol} {budget['remaining_budget']:,.2f}"
+        )
+
+        col3.metric(
+            "Budget Used",
+            f"{budget['percentage_used']}%"
+        )
+
+
+        # --------------------------------------------------
+        # TRANSACTION DETAILS AND CATEGORY EDITING
+        # --------------------------------------------------
+
+        st.subheader("Transaction Details")
+
+        category_options = [
+            "Food",
+            "Transport",
+            "Shopping",
+            "Bills",
+            "Healthcare",
+            "Education",
+            "Entertainment",
+            "Other"
+        ]
+
+        for index, transaction in enumerate(transactions):
+
+            if str(transaction.get("date", ""))[:7] != selected_month:
+                continue
+
+            col1, col2, col3, col4 = st.columns(
+                [3, 2, 2, 1]
             )
 
-            monthly_transactions = [
-                transaction
-                for transaction in transactions
-                if str(transaction.get("date", ""))[:7] == selected_month
-            ]
-
-            total = calculate_total(monthly_transactions)
-
-            budget = budget_analysis(
-                monthly_transactions,
-                monthly_budget
+            col1.write(
+                transaction["description"]
             )
 
-            col1, col2, col3 = st.columns(3)
-
-            col1.metric(
-                "Total Expenses",
-                f"{currency_symbol} {total:,.2f}"
+            col2.write(
+                f"{currency_symbol} {transaction['amount']:,.2f}"
             )
 
-            col2.metric(
-                "Remaining Budget",
-                f"{currency_symbol} {budget['remaining_budget']:,.2f}"
+            current_category = transaction.get(
+                "category",
+                "Other"
             )
 
-            col3.metric(
-                "Budget Used",
-                f"{budget['percentage_used']}%"
+            if current_category not in category_options:
+                current_category = "Other"
+
+            new_category = col3.selectbox(
+                "Category",
+                category_options,
+                index=category_options.index(current_category),
+                key=f"category_{index}"
             )
 
+            transaction["category"] = new_category
 
-            # Transaction details and category editing
-            st.subheader("Transaction Details")
+            if col4.button(
+                "Delete",
+                key=f"delete_{index}"
+            ):
 
-            category_options = [
-                "Food", "Transport", "Shopping", "Bills",
-                "Healthcare", "Education", "Entertainment", "Other"
-            ]
-
-            for index, transaction in enumerate(transactions):
-
-                if str(transaction.get("date", ""))[:7] != selected_month:
-                    continue
-
-                col1, col2, col3, col4 = st.columns([3, 2, 2, 1])
-
-                col1.write(transaction["description"])
-
-                col2.write(
-                    f"{currency_symbol} {transaction['amount']:,.2f}"
-                )
-
-                current_category = transaction.get("category", "Other")
-
-                if current_category not in category_options:
-                    current_category = "Other"
-
-                new_category = col3.selectbox(
-                    "Category",
-                    category_options,
-                    index=category_options.index(current_category),
-                    key=f"category_{index}"
-                )
-
-                transaction["category"] = new_category
-
-                if col4.button("Delete", key=f"delete_{index}"):
-
-                    st.session_state["transactions"].pop(index)
-                    st.rerun()
+                st.session_state["transactions"].pop(index)
+                st.rerun()
 
 
-            # Category-wise spending
-            st.subheader("Category-wise Spending")
+        # --------------------------------------------------
+        # CATEGORY-WISE SPENDING
+        # --------------------------------------------------
 
-            summary = category_summary(monthly_transactions)
+        st.subheader("Category-wise Spending")
 
-            category_df = pd.DataFrame(
-                list(summary.items()),
-                columns=["Category", "Amount"]
+        summary = category_summary(
+            monthly_transactions
+        )
+
+        category_df = pd.DataFrame(
+            list(summary.items()),
+            columns=["Category", "Amount"]
+        )
+
+        if not category_df.empty:
+
+            st.bar_chart(
+                category_df.set_index("Category")
             )
 
-            if not category_df.empty:
-                st.bar_chart(category_df.set_index("Category"))
-            else:
-                st.info("No category data available.")
+        else:
+
+            st.info("No category data available.")
 
 
-            # Monthly spending trends
+        # --------------------------------------------------
+        # MONTHLY SPENDING TRENDS
+        # --------------------------------------------------
+
+        if analysis_type == "Yearly":
+
             st.subheader("Monthly Spending Trends")
 
             trends = monthly_trends(transactions)
@@ -393,43 +515,64 @@ if "transactions" in st.session_state:
                     columns=["Month", "Expenses"]
                 )
 
-                st.line_chart(trend_df.set_index("Month"))
+                st.line_chart(
+                    trend_df.set_index("Month")
+                )
 
 
-            # Savings suggestion
-            st.subheader("Savings Suggestion")
+        # --------------------------------------------------
+        # SAVINGS SUGGESTION
+        # --------------------------------------------------
 
-            tip = generate_savings_tip(
-                monthly_transactions,
-                monthly_budget
-            )
+        st.subheader("Savings Suggestion")
 
-            st.info(tip)
+        tip = generate_savings_tip(
+            monthly_transactions,
+            monthly_budget
+        )
+
+        st.info(tip)
 
 
-            # Download transactions
-            st.subheader("Download Transactions")
+        # --------------------------------------------------
+        # DOWNLOAD TRANSACTIONS
+        # --------------------------------------------------
 
-            json_data = json.dumps(transactions, indent=4)
+        st.subheader("Download Transactions")
 
-            st.download_button(
-                label="Download JSON",
-                data=json_data,
-                file_name="transactions.json",
-                mime="application/json"
-            )
+        json_data = json.dumps(
+            transactions,
+            indent=4
+        )
 
-        else:
-            st.info("No monthly spending data available.")
+        st.download_button(
+            label="Download JSON",
+            data=json_data,
+            file_name="transactions.json",
+            mime="application/json"
+        )
 
     else:
-        st.info("No transactions available. Add or upload expenses to continue.")
+
+        st.info("No monthly spending data available.")
+
+else:
+
+    st.info(
+        "No transactions available. Add or upload expenses to continue."
+    )
 
 
-# AI Finance Chat
+# --------------------------------------------------
+# AI FINANCE CHAT
+# --------------------------------------------------
+
 st.header("Ask Your Finance Assistant")
 
-if "transactions" in st.session_state and st.session_state["transactions"]:
+if (
+    "transactions" in st.session_state
+    and st.session_state["transactions"]
+):
 
     user_question = st.text_input(
         "Ask a question about your expenses:"
@@ -439,7 +582,9 @@ if "transactions" in st.session_state and st.session_state["transactions"]:
 
         if user_question.strip():
 
-            with st.spinner("AI is preparing your answer..."):
+            with st.spinner(
+                "AI is preparing your answer..."
+            ):
 
                 try:
 
@@ -454,10 +599,19 @@ if "transactions" in st.session_state and st.session_state["transactions"]:
                     st.write(answer)
 
                 except Exception as error:
-                    st.error(f"Unable to get AI response: {error}")
+
+                    st.error(
+                        f"Unable to get AI response: {error}"
+                    )
 
         else:
-            st.warning("Please enter a question first.")
+
+            st.warning(
+                "Please enter a question first."
+            )
 
 else:
-    st.info("Add or upload financial transactions to use AI chat.")
+
+    st.info(
+        "Add or upload financial transactions to use AI chat."
+    )
