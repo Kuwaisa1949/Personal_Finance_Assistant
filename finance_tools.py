@@ -65,6 +65,71 @@ def monthly_trends(transactions):
     return dict(sorted(monthly_expenses.items()))
 
 
+def yearly_analysis(transactions, yearly_budget):
+    """Calculate yearly financial statistics."""
+
+    if yearly_budget <= 0:
+        raise ValueError("Yearly budget must be greater than zero.")
+
+    trends = monthly_trends(transactions)
+    total = calculate_total(transactions)
+
+    highest_month = max(trends, key=trends.get) if trends else "N/A"
+
+    return {
+        "yearly_budget": yearly_budget,
+        "total_expenses": total,
+        "remaining_budget": yearly_budget - total,
+        "percentage_used": round((total / yearly_budget) * 100, 2),
+        "average_monthly_expenses": round(total / 12, 2),
+        "highest_spending_month": highest_month,
+        "monthly_trends": trends
+    }
+
+
+def suggest_category(description):
+    """Suggest an expense category using its description."""
+
+    description = str(description).lower()
+
+    categories = {
+        "Food": [
+            "grocery", "groceries", "supermarket", "restaurant",
+            "food", "bakery", "cafe", "coffee"
+        ],
+        "Transport": [
+            "fuel", "petrol", "diesel", "transport", "uber",
+            "careem", "bus", "taxi", "rickshaw"
+        ],
+        "Bills": [
+            "electricity", "internet", "water bill", "gas bill",
+            "utility", "mobile bill", "phone bill"
+        ],
+        "Healthcare": [
+            "pharmacy", "medicine", "hospital", "doctor",
+            "clinic", "medical"
+        ],
+        "Education": [
+            "bookstore", "books", "school", "college",
+            "university", "tuition", "course"
+        ],
+        "Shopping": [
+            "clothing", "clothes", "shoes", "shopping",
+            "mall", "garments"
+        ],
+        "Entertainment": [
+            "movie", "cinema", "gaming", "concert",
+            "entertainment"
+        ]
+    }
+
+    for category, keywords in categories.items():
+        if any(keyword in description for keyword in keywords):
+            return category
+
+    return "Other"
+
+
 def generate_savings_tip(transactions, monthly_budget):
     """Generate a basic savings suggestion."""
 
