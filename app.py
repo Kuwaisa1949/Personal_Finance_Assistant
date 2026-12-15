@@ -5,6 +5,15 @@ import json
 
 from ai_extractor import extract_transactions, ask_finance_question
 
+from database import (
+    create_database,
+    add_transaction,
+    get_transactions,
+    delete_transaction,
+    update_transaction_category,
+    replace_transactions
+)
+
 from finance_tools import (
     calculate_total,
     category_summary,
@@ -14,6 +23,31 @@ from finance_tools import (
     suggest_category,
     generate_savings_tip
 )
+
+
+# --------------------------------------------------
+# DATABASE INITIALIZATION
+# --------------------------------------------------
+
+create_database()
+
+# Load saved transactions when the session starts.
+# If the database is empty but old session data exists,
+# migrate that data into SQLite.
+if "database_initialized" not in st.session_state:
+
+    saved_transactions = get_transactions()
+
+    if not saved_transactions:
+        old_transactions = st.session_state.get(
+            "transactions", []
+        )
+
+        if old_transactions:
+            replace_transactions(old_transactions)
+
+    st.session_state["transactions"] = get_transactions()
+    st.session_state["database_initialized"] = True
 
 
 # --------------------------------------------------
@@ -131,12 +165,14 @@ if input_method == "Enter Manually":
                     "category": category
                 }
 
-                if "transactions" not in st.session_state:
-                    st.session_state["transactions"] = []
-
-                st.session_state["transactions"].append(
-                    new_transaction
+                add_transaction(
+                    new_transaction["date"],
+                    new_transaction["description"],
+                    new_transaction["amount"],
+                    new_transaction["category"]
                 )
+
+                st.session_state["transactions"] = get_transactions()
 
                 st.success("Expense added successfully!")
 
@@ -252,8 +288,10 @@ elif input_method == "Upload CSV File":
                         else:
                             analysis_type = "Yearly"
 
-                        # Replace previous transactions
-                        st.session_state["transactions"] = transactions
+                        # Replace previous database transactions
+                        replace_transactions(transactions)
+
+                        st.session_state["transactions"] = get_transactions()
 
                         st.success(
                             f"{len(transactions)} transactions imported successfully!"
@@ -280,12 +318,9 @@ elif input_method == "Upload CSV File":
 # FINANCIAL DASHBOARD
 # --------------------------------------------------
 
-if (
-    "transactions" in st.session_state
-    and st.session_state["transactions"]
-):
+transactions = st.session_state["transactions"]
 
-    transactions = st.session_state["transactions"]
+if transactions:
 
     # Detect analysis type from actual transaction dates
     available_months = sorted(
@@ -306,7 +341,6 @@ if (
 
     # --------------------------------------------------
     # YEARLY FINANCIAL ANALYSIS
-    # Only displayed for multi-month data
     # --------------------------------------------------
 
     if analysis_type == "Yearly":
@@ -429,7 +463,7 @@ if (
             "Other"
         ]
 
-        for index, transaction in enumerate(transactions):
+        for transaction in transactions:
 
             if str(transaction.get("date", ""))[:7] != selected_month:
                 continue
@@ -458,17 +492,30 @@ if (
                 "Category",
                 category_options,
                 index=category_options.index(current_category),
-                key=f"category_{index}"
+                key=f"category_{transaction['id']}"
             )
 
-            transaction["category"] = new_category
+            # Save category changes in SQLite
+            if new_category != transaction.get("category"):
+
+                update_transaction_category(
+                    transaction["id"],
+                    new_category
+                )
+
+                transaction["category"] = new_category
 
             if col4.button(
                 "Delete",
-                key=f"delete_{index}"
+                key=f"delete_{transaction['id']}"
             ):
 
-                st.session_state["transactions"].pop(index)
+                delete_transaction(
+                    transaction["id"]
+                )
+
+                st.session_state["transactions"] = get_transactions()
+
                 st.rerun()
 
 
@@ -569,10 +616,7 @@ else:
 
 st.header("Ask Your Finance Assistant")
 
-if (
-    "transactions" in st.session_state
-    and st.session_state["transactions"]
-):
+if transactions:
 
     user_question = st.text_input(
         "Ask a question about your expenses:"
@@ -590,7 +634,7 @@ if (
 
                     answer = ask_finance_question(
                         user_question,
-                        st.session_state["transactions"],
+                        get_transactions(),
                         monthly_budget,
                         currency_code
                     )
