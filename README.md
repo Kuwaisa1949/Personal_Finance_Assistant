@@ -21,6 +21,7 @@ An AI-powered personal finance application built with Python, Streamlit, and Gro
 - JSON
 - python-dotenv
 
+
 ## Installation
 1. Clone this repository.
 2. Create and activate a virtual environment.
