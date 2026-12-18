@@ -448,9 +448,18 @@ if transactions:
 
         # --------------------------------------------------
         # TRANSACTION DETAILS AND CATEGORY EDITING
+
+        # --------------------------------------------------
+        # TRANSACTION DETAILS, SEARCH AND CATEGORY EDITING
         # --------------------------------------------------
 
         st.subheader("Transaction Details")
+
+        search_query = st.text_input(
+            "Search Transactions",
+            placeholder="Search by description...",
+            key="transaction_search"
+        )
 
         category_options = [
             "Food",
@@ -463,60 +472,71 @@ if transactions:
             "Other"
         ]
 
-        for transaction in transactions:
+        # Filter transactions by selected month and search query
+        filtered_transactions = [
+            transaction
+            for transaction in transactions
+            if str(transaction.get("date", ""))[:7] == selected_month
+            and search_query.lower() in str(
+                transaction.get("description", "")
+            ).lower()
+        ]
 
-            if str(transaction.get("date", ""))[:7] != selected_month:
-                continue
+        if filtered_transactions:
 
-            col1, col2, col3, col4 = st.columns(
-                [3, 2, 2, 1]
-            )
+            for transaction in filtered_transactions:
 
-            col1.write(
-                transaction["description"]
-            )
-
-            col2.write(
-                f"{currency_symbol} {transaction['amount']:,.2f}"
-            )
-
-            current_category = transaction.get(
-                "category",
-                "Other"
-            )
-
-            if current_category not in category_options:
-                current_category = "Other"
-
-            new_category = col3.selectbox(
-                "Category",
-                category_options,
-                index=category_options.index(current_category),
-                key=f"category_{transaction['id']}"
-            )
-
-            # Save category changes in SQLite
-            if new_category != transaction.get("category"):
-
-                update_transaction_category(
-                    transaction["id"],
-                    new_category
+                col1, col2, col3, col4 = st.columns(
+                    [3, 2, 2, 1]
                 )
 
-                transaction["category"] = new_category
-
-            if col4.button(
-                "Delete",
-                key=f"delete_{transaction['id']}"
-            ):
-
-                delete_transaction(
-                    transaction["id"]
+                col1.write(
+                    transaction["description"]
                 )
 
-                st.session_state["transactions"] = get_transactions()
+                col2.write(
+                    f"{currency_symbol} {transaction['amount']:,.2f}"
+                )
 
-                st.rerun()
+                current_category = transaction.get(
+                    "category",
+                    "Other"
+                )
+
+                if current_category not in category_options:
+                    current_category = "Other"
+
+                new_category = col3.selectbox(
+                    "Category",
+                    category_options,
+                    index=category_options.index(current_category),
+                    key=f"category_{transaction['id']}"
+                )
+
+                if new_category != transaction.get("category"):
+
+                    update_transaction_category(
+                        transaction["id"],
+                        new_category
+                    )
+
+                    transaction["category"] = new_category
+
+                if col4.button(
+                    "Delete",
+                    key=f"delete_{transaction['id']}"
+                ):
+
+                    delete_transaction(
+                        transaction["id"]
+                    )
+
+                    st.session_state["transactions"] = get_transactions()
+
+                    st.rerun()
+
+        else:
+            st.info("No matching transactions found.")
 
 
         # --------------------------------------------------
